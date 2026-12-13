@@ -1,52 +1,132 @@
 "use client";
 
-import { Pin, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, ArrowUp, Palette, Pencil, Pin, Search, Share2, Trash2 } from "lucide-react";
+import { useState, type KeyboardEvent } from "react";
 import { CardView } from "@/components/cards/CardView";
 import { Avatar } from "@/components/ui/Avatar";
 import { Sheet } from "@/components/ui/Sheet";
 import { BRAND } from "@/lib/brand";
 import { KIND, KINDS } from "@/lib/kinds";
 import type { DraftKind } from "@/lib/planner/schema";
-import { answeredBy, isAnswerable, isDone, MAX_PINNED, memberById } from "@/lib/selectors";
+import { answeredBy, canEdit, isAnswerable, isDone, MAX_PINNED, memberById } from "@/lib/selectors";
 import { useGroup } from "@/lib/store";
 import { ago, fmtDateTime } from "@/lib/time";
 import type { Card } from "@/lib/types";
 
 const GROUPS = ["Decide", "Plan", "Keep in touch"] as const;
 
-/** "Make a card yourself": pick one of the thirteen kinds. */
-export function MakeCardSheet({ onClose, onPick }: { onClose: () => void; onPick: (kind: DraftKind) => void }) {
+/**
+ * Pick a kind of card. Type to filter, arrow keys to move, Enter to choose.
+ * A small menu on a computer, a sheet from the bottom on a phone.
+ */
+export function AddMenu({ onClose, onPick }: { onClose: () => void; onPick: (kind: DraftKind) => void }) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? KINDS.filter((k) => `${k.name} ${k.stamp} ${k.hint} ${k.kind}`.toLowerCase().includes(q))
+    : KINDS;
+  const current = Math.min(active, Math.max(0, shown.length - 1));
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive((current + step + shown.length) % Math.max(1, shown.length));
+    } else if (e.key === "Enter" && shown[current]) {
+      e.preventDefault();
+      onPick(shown[current].kind);
+    }
+  };
+
+  const row = (k: (typeof KINDS)[number]) => {
+    const index = shown.indexOf(k);
+    return (
+      <li key={k.kind} role="option" aria-selected={index === current}>
+        <button
+          type="button"
+          onClick={() => onPick(k.kind)}
+          onMouseEnter={() => setActive(index)}
+          className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left ${
+            index === current ? "bg-highlight" : ""
+          }`}
+        >
+          <k.icon className="h-4 w-4 shrink-0 text-cobalt" aria-hidden="true" />
+          <span className="text-sm font-bold">{k.name}</span>
+          <span className="ml-auto truncate pl-2 text-xs text-muted">{k.hint}</span>
+        </button>
+      </li>
+    );
+  };
+
   return (
-    <Sheet title="Make a card" onClose={onClose}>
-      <p className="mb-3 text-sm text-muted">
-        Or just describe it in the ask bar and {BRAND.name} picks the right card.
-      </p>
-      {GROUPS.map((group) => (
-        <div key={group} className="mb-4">
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-muted">{group}</p>
-          <div className="grid grid-cols-2 gap-2.5">
-            {KINDS.filter((k) => k.group === group).map((k) => (
-              <button
-                key={k.kind}
-                type="button"
-                onClick={() => onPick(k.kind)}
-                className="paper-card p-3 text-left transition-transform active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
-              >
-                <k.icon className="h-5 w-5 text-cobalt" />
-                <span className="mt-1.5 block font-display text-base font-bold leading-tight">{k.name}</span>
-                <span className="block text-xs text-muted">{k.hint}</span>
-              </button>
-            ))}
-          </div>
+    <div className="fixed inset-0 z-40" onKeyDown={onKey}>
+      <button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        className="animate-fade absolute inset-0 h-full w-full cursor-default bg-ink/40 md:bg-transparent"
+      />
+      <div
+        role="dialog"
+        aria-label="Add a card"
+        className="animate-sheet-up md:animate-pop absolute inset-x-0 bottom-0 flex max-h-[80dvh] flex-col rounded-t-2xl border-t-[1.5px] border-ink bg-paper p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:inset-x-auto md:bottom-auto md:right-4 md:top-[7.5rem] md:max-h-[min(34rem,calc(100dvh-9rem))] md:w-80 md:rounded-2xl md:border-[1.5px] md:shadow-hard"
+      >
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+          <input
+            className="field !pl-9"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+            }}
+            placeholder="What kind of card?"
+            aria-label="Search the kinds of cards"
+            autoComplete="off"
+            autoFocus
+          />
         </div>
-      ))}
-    </Sheet>
+        <ul role="listbox" aria-label="Kinds of cards" className="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {q
+            ? shown.map(row)
+            : GROUPS.map((group) => (
+                <li key={group} role="presentation">
+                  <p className="px-2 pb-1 pt-2 text-[11px] font-bold uppercase tracking-widest text-muted">{group}</p>
+                  <ul role="presentation">{KINDS.filter((k) => k.group === group).map(row)}</ul>
+                </li>
+              ))}
+          {shown.length === 0 && (
+            <li className="px-2 py-3 text-sm text-muted">
+              No card like that. Try describing it in the ask bar and {BRAND.name} picks one.
+            </li>
+          )}
+        </ul>
+      </div>
+    </div>
   );
 }
 
-/** One card up close: who it's waiting on, its history, pin and remove. */
-export function CardDetailSheet({ card, onClose }: { card: Card; onClose: () => void }) {
+/**
+ * Focus: one card on its own in the middle of the screen, with who it's
+ * waiting on, its history, and everything you can do to it.
+ */
+export function CardDetailSheet({
+  card,
+  onClose,
+  onEdit,
+  onShare,
+  onStyle,
+}: {
+  card: Card;
+  onClose: () => void;
+  onEdit: () => void;
+  onShare: () => void;
+  onStyle: () => void;
+}) {
   const { group, me, now, dispatch, toast } = useGroup();
   const [confirming, setConfirming] = useState(false);
   const info = KIND[card.kind];
@@ -56,16 +136,26 @@ export function CardDetailSheet({ card, onClose }: { card: Card; onClose: () => 
   const history = group.log.filter((e) => e.cardId === card.id);
   const creator = memberById(group.members, card.createdBy);
   const pinFull = !card.pinned && group.cards.filter((c) => c.pinned).length >= MAX_PINNED;
+  const index = group.cards.findIndex((c) => c.id === card.id);
 
   return (
-    <Sheet title={info.name} onClose={onClose}>
-      <CardView card={card} bare />
+    <Sheet title={info.name} onClose={onClose} variant="center">
+      <div className="pl-2 pt-5">
+        <CardView card={card} bare />
+      </div>
 
       {showWaiting && (
         <section className="mt-5">
-          <h3 className="font-display text-lg font-bold">
-            {waiting.length === 0 ? "Everyone has answered" : `Waiting on ${waiting.length}`}
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-lg font-bold">
+              {waiting.length === 0 ? "Everyone has answered" : `Waiting on ${waiting.length}`}
+            </h3>
+            {waiting.length > 0 && (
+              <button type="button" className="btn btn-sm btn-yellow" onClick={onShare}>
+                Nudge the chat
+              </button>
+            )}
+          </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {group.members.map((m) => {
               const owes = !answered.has(m.id);
@@ -85,17 +175,52 @@ export function CardDetailSheet({ card, onClose }: { card: Card; onClose: () => 
         </section>
       )}
 
-      <button
-        type="button"
-        className="btn btn-ghost mt-5"
-        onClick={() => {
-          if (pinFull) return toast(`Only ${MAX_PINNED} cards can be pinned. Unpin one first.`);
-          dispatch({ type: "card.pin", cardId: card.id, pinned: !card.pinned });
-        }}
-      >
-        <Pin className="h-4 w-4" fill={card.pinned ? "currentColor" : "none"} />
-        {card.pinned ? "Unpin" : "Pin to top for everyone"}
-      </button>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <button type="button" className="btn btn-ghost" onClick={onShare}>
+          <Share2 className="h-4 w-4" aria-hidden="true" />
+          Share
+        </button>
+        {canEdit(card) && (
+          <button type="button" className="btn btn-ghost" onClick={onEdit}>
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            Edit
+          </button>
+        )}
+        <button type="button" className="btn btn-ghost" onClick={onStyle}>
+          <Palette className="h-4 w-4" aria-hidden="true" />
+          Colour and stickers
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={index <= 0}
+          onClick={() => dispatch({ type: "card.move", cardId: card.id, beforeId: group.cards[index - 1].id })}
+        >
+          <ArrowUp className="h-4 w-4" aria-hidden="true" />
+          Move earlier
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={index < 0 || index >= group.cards.length - 1}
+          onClick={() => dispatch({ type: "card.move", cardId: card.id, beforeId: group.cards[index + 2]?.id ?? null })}
+        >
+          <ArrowDown className="h-4 w-4" aria-hidden="true" />
+          Move later
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          aria-pressed={Boolean(card.pinned)}
+          onClick={() => {
+            if (pinFull) return toast(`Only ${MAX_PINNED} cards can be pinned. Unpin one first.`);
+            dispatch({ type: "card.pin", cardId: card.id, pinned: !card.pinned });
+          }}
+        >
+          <Pin className="h-4 w-4" fill={card.pinned ? "currentColor" : "none"} aria-hidden="true" />
+          {card.pinned ? "Unpin" : "Pin"}
+        </button>
+      </div>
 
       <section className="mt-5">
         <h3 className="font-display text-lg font-bold">History</h3>
@@ -111,7 +236,8 @@ export function CardDetailSheet({ card, onClose }: { card: Card; onClose: () => 
                 </span>
                 {entry.text}
                 <span className="block text-xs text-muted">
-                  {ago(entry.at, now)} · {entry.emails} {entry.emails === 1 ? "email" : "emails"}
+                  {ago(entry.at, now)}
+                  {group.demo && ` · ${entry.emails} ${entry.emails === 1 ? "email" : "emails"}`}
                 </span>
               </li>
             ))}

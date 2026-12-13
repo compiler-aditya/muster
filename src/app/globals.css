@@ -179,6 +179,16 @@ button:disabled {
     white-space: nowrap;
   }
 
+  /* A die-cut sticker: the emoji with a white edge and a little shadow under it. */
+  .sticker {
+    display: inline-block;
+    font-size: 30px;
+    line-height: 1;
+    margin-right: -3px;
+    filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff)
+      drop-shadow(0 -1.5px 0 #fff) drop-shadow(1px 2px 0 rgb(29 27 24 / 0.3));
+  }
+
   .dotted-rule {
     background-image: linear-gradient(to right, #1d1b18 50%, transparent 50%);
     background-size: 8px 1.5px;
@@ -248,6 +258,16 @@ button:disabled {
     box-shadow: 1px 1px 0 #1d1b18;
   }
 
+  /* Small buttons keep their look but get a 44px tall touch target. */
+  .btn-sm {
+    position: relative;
+  }
+  .btn-sm::after {
+    content: "";
+    position: absolute;
+    inset: -8px -4px;
+  }
+
   .field {
     width: 100%;
     border-radius: 0.75rem;
@@ -272,6 +292,12 @@ button:disabled {
       transparent 1px
     );
     background-size: 22px 22px;
+  }
+
+  /* On the board, a card's top strip is where a finger picks it up. */
+  .drag-surface [data-drag-handle] {
+    cursor: grab;
+    touch-action: none;
   }
 
   .no-scrollbar {

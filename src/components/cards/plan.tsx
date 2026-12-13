@@ -3,6 +3,7 @@
 import { Check, Plus } from "lucide-react";
 import { useState } from "react";
 import { Avatar, AvatarStack } from "@/components/ui/Avatar";
+import { currencyOf } from "@/lib/money";
 import { memberById, nameOf, settleUp, splitTotal } from "@/lib/selectors";
 import { newId, useGroup } from "@/lib/store";
 import { atTime, DAY, fmtLongDate, fmtTime, HOUR, MIN, money } from "@/lib/time";
@@ -17,6 +18,7 @@ import type {
   TodosCard,
 } from "@/lib/types";
 import { AddLine } from "./CardShell";
+import { PaySheet } from "./PaySheet";
 
 const RSVP: { value: RsvpValue; label: string; on: string }[] = [
   { value: "in", label: "I'm in", on: "border-done bg-done/15 ring-2 ring-done/25" },
@@ -253,6 +255,8 @@ export function ItineraryBody({ card }: { card: ItineraryCard }) {
 export function SplitBody({ card }: { card: SplitCard }) {
   const { group, me, dispatch } = useGroup();
   const [adding, setAdding] = useState(false);
+  const [paying, setPaying] = useState<{ to: string; cents: number } | null>(null);
+  const payee = paying ? memberById(group.members, paying.to) : undefined;
   const total = splitTotal(card);
   const n = group.members.length;
   const transfers = settleUp(card, group.members);
@@ -262,10 +266,10 @@ export function SplitBody({ card }: { card: SplitCard }) {
       <div className="flex items-end justify-between rounded-xl border-[1.5px] border-ink bg-sand px-3 py-2">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-widest text-muted">Total</p>
-          <p className="font-display text-3xl font-extrabold leading-none tabular-nums">{money(total)}</p>
+          <p className="font-display text-3xl font-extrabold leading-none tabular-nums">{money(total, group.currency)}</p>
         </div>
         <p className="text-right text-xs text-muted">
-          {money(Math.round(total / Math.max(1, n)))} each
+          {money(Math.round(total / Math.max(1, n)), group.currency)} each
           <br />
           split {n} ways
         </p>
@@ -281,7 +285,7 @@ export function SplitBody({ card }: { card: SplitCard }) {
                 <span className="min-w-0 flex-1 truncate">
                   <b>{nameOf(group.members, e.by, me)}</b> paid for {e.label}
                 </span>
-                <span className="font-bold tabular-nums">{money(e.cents)}</span>
+                <span className="font-bold tabular-nums">{money(e.cents, group.currency)}</span>
               </li>
             );
           })}
@@ -297,7 +301,12 @@ export function SplitBody({ card }: { card: SplitCard }) {
                 <b>{nameOf(group.members, t.from, me)}</b>{" "}
                 <span className="text-muted">{t.from === me ? "pay" : "pays"}</span>{" "}
                 <b>{t.to === me ? "you" : nameOf(group.members, t.to, me)}</b>{" "}
-                <span className="hl font-bold tabular-nums">{money(t.cents)}</span>
+                <span className="hl font-bold tabular-nums">{money(t.cents, group.currency)}</span>
+                {t.from === me && group.currency === "INR" && (
+                  <button type="button" className="btn btn-sm btn-primary ml-2" onClick={() => setPaying(t)}>
+                    Pay
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -325,7 +334,7 @@ export function SplitBody({ card }: { card: SplitCard }) {
         >
           <div className="flex gap-2">
             <input name="label" className="field" placeholder="What for? e.g. groceries" maxLength={60} autoFocus required />
-            <input name="amount" className="field !w-28" placeholder="$0.00" inputMode="decimal" required />
+            <input name="amount" className="field !w-28" placeholder={`${currencyOf(group.currency).symbol}0`} inputMode="decimal" required />
           </div>
           <div className="flex gap-2">
             <button type="submit" className="btn btn-primary flex-1">
@@ -340,6 +349,9 @@ export function SplitBody({ card }: { card: SplitCard }) {
         <button type="button" className="btn btn-ghost mt-2.5 w-full" onClick={() => setAdding(true)}>
           <Plus className="h-4 w-4" />I paid for something
         </button>
+      )}
+      {paying && payee && (
+        <PaySheet to={payee} cents={paying.cents} note={card.title} onClose={() => setPaying(null)} />
       )}
     </>
   );

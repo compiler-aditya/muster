@@ -1,0 +1,12 @@
+# Response headers for the static pages, applied by Cloudflare.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# A group's link is its key. Keep group pages out of search engines.
+/g
+  X-Robots-Tag: noindex
+/g/*
+  X-Robots-Tag: noindex

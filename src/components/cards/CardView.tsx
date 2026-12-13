@@ -3,6 +3,7 @@
 import type { Card } from "@/lib/types";
 import { CardShell } from "./CardShell";
 import { PollBody, WheelBody, WhenBody } from "./decide";
+import { ChipinBody, LinkBody, PlaceBody, RidesBody } from "./extras";
 import { BringBody, CountdownBody, ItineraryBody, RsvpBody, SplitBody, TodosBody } from "./plan";
 import { CheckinBody, NoteBody, PhotosBody, QuestionBody } from "./touch";
 
@@ -34,21 +35,40 @@ function Body({ card }: { card: Card }) {
       return <CheckinBody card={card} />;
     case "photos":
       return <PhotosBody card={card} />;
+    case "place":
+      return <PlaceBody card={card} />;
+    case "link":
+      return <LinkBody card={card} />;
+    case "rides":
+      return <RidesBody card={card} />;
+    case "chipin":
+      return <ChipinBody card={card} />;
   }
 }
 
-/** Draws any card. `bare` drops the pin and the "needs you" flag. */
+/** Draws any card. `bare` drops the menu and the "needs you" flag, `pin={false}` drops only pinning. */
 export function CardView({
   card,
   onOpen,
+  onEdit,
+  onShare,
+  onStyle,
   bare,
+  pin,
 }: {
   card: Card;
   onOpen?: () => void;
+  /** Adds "Edit" to the card's menu. */
+  onEdit?: () => void;
+  /** Adds "Send to the chat" to the card's menu. */
+  onShare?: () => void;
+  /** Adds "Colour and stickers" to the card's menu. */
+  onStyle?: () => void;
   bare?: boolean;
+  pin?: boolean;
 }) {
   return (
-    <CardShell card={card} onOpen={onOpen} bare={bare}>
+    <CardShell card={card} onOpen={onOpen} onEdit={onEdit} onShare={onShare} onStyle={onStyle} bare={bare} pin={pin}>
       <Body card={card} />
     </CardShell>
   );

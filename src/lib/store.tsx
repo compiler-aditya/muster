@@ -12,17 +12,18 @@ import {
 } from "react";
 import { chase, recap } from "./automations";
 import { simulatedReplies } from "./demo";
+import { newId } from "./id";
 import { reduce, reduceAll, type Action, type ActionBody } from "./reducer";
 import type { Group, MemberId } from "./types";
 
 /**
- * The client-side store for one group. Today it keeps the group in this
- * browser (localStorage) and syncs between tabs. Every change goes through
- * `dispatch` as an Action, so swapping this for a server-backed store later
- * means sending the same actions over the network instead.
+ * The client-side store for one group. This file holds the version that keeps
+ * the group in this browser (the demo). Shared groups use the same interface
+ * from live/LiveProvider.tsx, sending the same actions to a server instead.
  */
 
-const STORAGE_VERSION = 1;
+// Bumped when the demo gains cards, so an old saved copy is replaced by the new one.
+const STORAGE_VERSION = 3;
 
 interface Stored {
   v: number;
@@ -41,17 +42,86 @@ export interface GroupStore {
   runRecap: () => void;
   reset: () => void;
   newId: () => string;
-  toast: (message: string) => void;
+  toast: Toast;
+  /** Where this group's pages are. */
+  links: GroupLinks;
+  /** False while a shared group has lost its connection. Always true for the demo. */
+  online: boolean;
 }
 
-const Ctx = createContext<GroupStore | null>(null);
+/** A short message. With an action it stays longer and shows one button, such as Undo. */
+export type Toast = (message: string, action?: { label: string; run: () => void }) => void;
 
-export function newId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-  }
-  return Math.random().toString(36).slice(2, 14);
+export interface GroupLinks {
+  board: string;
+  log: string;
+  card: (cardId: string) => string;
 }
+
+const DEMO_LINKS: GroupLinks = { board: "/", log: "/log", card: (id) => `/?card=${id}` };
+
+export const GroupContext = createContext<GroupStore | null>(null);
+const Ctx = GroupContext;
+
+interface ToastItem {
+  id: string;
+  message: string;
+  action?: { label: string; run: () => void };
+}
+
+/** Short messages that drop in from the top and leave on their own. */
+export function useToasts(): { toast: Toast; toasts: ReactNode } {
+  const [list, setList] = useState<ToastItem[]>([]);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const dismiss = useCallback((id: string) => setList((all) => all.filter((t) => t.id !== id)), []);
+
+  const toast = useCallback<Toast>(
+    (message, action) => {
+      const id = newId();
+      setList((all) => [...all.slice(-2), { id, message, action }]);
+      // Something you can act on stays up long enough to reach.
+      timers.current.push(setTimeout(() => dismiss(id), action ? 7000 : 3200));
+    },
+    [dismiss],
+  );
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
+  }, []);
+
+  const toasts = (
+    <div
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex flex-col items-center gap-2 px-4"
+    >
+      {list.map((t) => (
+        <div
+          key={t.id}
+          className="animate-land pointer-events-auto flex items-center gap-3 rounded-xl border-[1.5px] border-ink bg-ink py-2 pl-4 pr-2 text-sm font-medium text-white shadow-hard-sm"
+        >
+          <span className="py-0.5 pr-2">{t.message}</span>
+          {t.action && (
+            <button
+              type="button"
+              onClick={() => {
+                t.action?.run();
+                dismiss(t.id);
+              }}
+              className="rounded-lg bg-white px-2.5 py-1 text-sm font-bold text-ink hover:bg-highlight"
+            >
+              {t.action.label}
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+  return { toast, toasts };
+}
+
+export { newId };
 
 function load(key: string): Group | null {
   try {
@@ -80,7 +150,7 @@ interface ProviderProps {
 export function GroupProvider({ seed, storageKey, children }: ProviderProps) {
   const [group, setGroup] = useState<Group | null>(null);
   const [now, setNow] = useState(0);
-  const [toasts, setToasts] = useState<{ id: string; message: string }[]>([]);
+  const { toast, toasts } = useToasts();
   const groupRef = useRef<Group | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const seedRef = useRef(seed);
@@ -99,12 +169,6 @@ export function GroupProvider({ seed, storageKey, children }: ProviderProps) {
     },
     [storageKey],
   );
-
-  const toast = useCallback((message: string) => {
-    const id = newId();
-    setToasts((list) => [...list.slice(-2), { id, message }]);
-    timers.current.push(setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 3200));
-  }, []);
 
   // Load after mount: the saved group and the clock only exist in the browser.
   useEffect(() => {
@@ -189,25 +253,26 @@ export function GroupProvider({ seed, storageKey, children }: ProviderProps) {
       commit(seedRef.current(t));
     };
 
-    return { group, me, now, dispatch, apply, runChase, runRecap, reset, newId, toast };
+    return {
+      group,
+      me,
+      now,
+      dispatch,
+      apply,
+      runChase,
+      runRecap,
+      reset,
+      newId,
+      toast,
+      links: DEMO_LINKS,
+      online: true,
+    };
   }, [group, now, commit, toast]);
 
   return (
     <Ctx.Provider value={store}>
       {children}
-      <div
-        aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex flex-col items-center gap-2 px-4"
-      >
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className="animate-land rounded-xl border-[1.5px] border-ink bg-ink px-4 py-2 text-sm font-medium text-white shadow-hard-sm"
-          >
-            {t.message}
-          </div>
-        ))}
-      </div>
+      {toasts}
     </Ctx.Provider>
   );
 }

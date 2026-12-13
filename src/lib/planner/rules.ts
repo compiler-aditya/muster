@@ -1,3 +1,4 @@
+import { plainAmounts } from "../money";
 import { parseWhen, upcomingDays, upcomingWeekends, type ParsedWhen } from "./dates";
 import type { Draft, PlanDraft } from "./schema";
 
@@ -219,7 +220,36 @@ function parseClause(input: string, ctx: RulesContext): Parsed {
   m = text.match(/^(?:ask(?: everyone| the group)?|question)\b[\s:,–—-]*(.+)$/i);
   if (m) return one({ kind: "question", title: asQuestion(m[1]) });
 
-  if (/\b(split|settle up|who owes|owes?|expenses?|costs?|chip in|venmo)\b/i.test(lower)) {
+  // A web address anywhere in the sentence is a link card.
+  const address = text.match(/\b(?:https?:\/\/|www\.)[^\s,]+/i)?.[0];
+  if (address) {
+    const rest = tidy(text.replace(address, " ").replace(/^(?:link|url|site|website)\b[\s:,–—-]*/i, ""));
+    const host = address.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0];
+    return one({ kind: "link", title: rest ? cap(rest.replace(/[:\-–—\s]+$/, "")).slice(0, 80) : cap(host), url: address, note: null });
+  }
+
+  m = text.match(
+    /^(?:place|location|address|venue|where|meet(?:ing)?(?: up)?(?: point| spot)?|we(?:'re| are) meeting)\b[\s:,–—-]*(?:is |at |@ )?(.+)$/i,
+  );
+  if (m && !text.endsWith("?")) {
+    return one({ kind: "place", title: "Where we're meeting", address: cap(tidy(m[1])), note: null });
+  }
+
+  if (
+    /\b(car ?pool(?:ing)?|ride ?share|rides?\b|lifts?\b|who can drive|who (?:has|have) (?:a car|space|room|seats?)|need a (?:ride|lift)|seats? (?:left|free|available))/i.test(lower) &&
+    !/\b(wheel|spin|random)/i.test(lower)
+  ) {
+    return one({ kind: "rides", title: plan ? `Rides for ${plan}` : "Who's driving?" }, true);
+  }
+
+  if (/\b(chip(?:ping)? in|pitch(?:ing)? in|collect(?:ing|ion)?|pool (?:money|funds|cash)|gift fund|fundrais\w*|kitty|whip[- ]?round)\b/i.test(lower)) {
+    const amount = lower.match(/\$\s?(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s?(?:dollars|bucks|usd)\b/);
+    const goal = amount ? Number((amount[1] ?? amount[2]).replace(",", ".")) : 50;
+    const target = lower.match(/\bfor (?:the |a |an |our )?([a-z][a-z' ]{1,40}?)(?:\s*[,.?!:]|\s+\$|$)/)?.[1];
+    return one({ kind: "chipin", title: target ? `Chip in for ${tidy(target)}` : "Chip in", goal }, true);
+  }
+
+  if (/\b(split|settle up|who owes|owes?|expenses?|costs?|venmo)\b/i.test(lower)) {
     return one(
       {
         kind: "split",
@@ -368,10 +398,11 @@ function rsvpPhrase(event: EventInfo, when: ParsedWhen): string {
 
 // "…and split the cabin", "…then spin for who drives": a second ask in one sentence.
 const SECOND_ASK =
-  /\s*(?:;|\.\s+|,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:also\s+)?(?:split|spin|pick|find|make|add|start|set|poll|ask|remind|note|who|plan|create|count)\b))\s*/i;
+  /\s*(?:;|\.\s+|,?\s+and then\s+|,?\s+then\s+|,?\s+and\s+(?=(?:also\s+)?(?:split|spin|pick|find|make|add|start|set|poll|ask|remind|note|who|plan|create|count|chip|collect|carpool|meet)\b))\s*/i;
 
 export function planFromText(input: string, ctx: RulesContext): PlanDraft {
-  const text = tidy(input).slice(0, 400);
+  // Amounts are numbers in whatever currency the group uses, however they were written.
+  const text = tidy(plainAmounts(input)).slice(0, 400);
   if (!text) return { plan: null, cards: [] };
 
   const parts = text.split(SECOND_ASK).map(tidy).filter(Boolean);

@@ -25,6 +25,8 @@ export interface AutomationOptions {
   newId: () => string;
   /** A member who should not be counted as emailed (the person looking at the demo). */
   skip?: MemberId;
+  /** Nothing is emailed. Shared groups run like this until email exists. */
+  quiet?: boolean;
 }
 
 const NUDGE_KINDS = new Set(["poll", "when", "rsvp", "question"]);
@@ -36,10 +38,10 @@ function recipients(members: Member[], skip?: MemberId): Member[] {
 }
 
 /** Close everything that is past its deadline. */
-function results(group: Group, now: number, opts: AutomationOptions): Action[] {
+export function closeDue(group: Group, now: number, opts: AutomationOptions): Action[] {
   const actions: Action[] = [];
   const entries: LogEntry[] = [];
-  const everyone = recipients(group.members, opts.skip).length;
+  const everyone = opts.quiet ? 0 : recipients(group.members, opts.skip).length;
   const sys = { actor: SYSTEM, at: now };
 
   for (const card of group.cards) {
@@ -170,7 +172,7 @@ function reminders(group: Group, now: number, opts: AutomationOptions): Action[]
  * then nudges, then reminders. On a server this runs every 15 minutes.
  */
 export function chase(group: Group, now: number, opts: AutomationOptions): Action[] {
-  return [...results(group, now, opts), ...nudges(group, now, opts), ...reminders(group, now, opts)];
+  return [...closeDue(group, now, opts), ...nudges(group, now, opts), ...reminders(group, now, opts)];
 }
 
 function answeredLabel(card: Card, members: Member[]): string {

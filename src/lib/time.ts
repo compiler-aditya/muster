@@ -87,6 +87,4 @@ export function listNames(names: string[]): string {
   return `${names[0]}, ${names[1]} and ${names.length - 2} others`;
 }
 
-export function money(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`;
-}
+export { money } from "./money";

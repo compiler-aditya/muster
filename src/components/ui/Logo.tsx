@@ -16,11 +16,14 @@ export function LogoMark({ className = "h-5 w-5" }: { className?: string }) {
   );
 }
 
-export function Logo({ className = "" }: { className?: string }) {
+/** `compact` drops the name on phones, where the bar needs the room for the group. */
+export function Logo({ className = "", compact = false }: { className?: string; compact?: boolean }) {
   return (
     <span className={`inline-flex items-center gap-1.5 ${className}`}>
-      <LogoMark />
-      <span className="font-display text-xl font-extrabold tracking-tight">{BRAND.wordmark}</span>
+      <LogoMark className={compact ? "h-6 w-6 sm:h-5 sm:w-5" : undefined} />
+      <span className={`font-display text-xl font-extrabold tracking-tight ${compact ? "hidden sm:inline" : ""}`}>
+        {BRAND.wordmark}
+      </span>
     </span>
   );
 }
