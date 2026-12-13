@@ -1,0 +1,260 @@
+import { addDays, atTime, dayKey, HOUR } from "../time";
+import type { Card, Group, MemberId } from "../types";
+import type { Draft, DraftKind, PlanDraft } from "./schema";
+
+/**
+ * Turn a draft into real cards. This is where code, not the model, decides
+ * everything that must be true: ids, who created the card, which real
+ * members go on a wheel, and that dates are in the future.
+ */
+
+export interface MaterializeContext {
+  group: Pick<Group, "members" | "cards">;
+  actor: MemberId;
+  now: number;
+  newId: () => string;
+}
+
+const tidy = (s: string, max: number) => s.trim().replace(/\s+/g, " ").slice(0, max);
+
+function uniqueLabels(list: string[], max: number, maxLen = 60): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of list) {
+    const label = tidy(raw, maxLen);
+    const key = label.toLowerCase();
+    if (!label || seen.has(key)) continue;
+    seen.add(key);
+    out.push(label);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+function parseDate(iso: string | null | undefined): number | undefined {
+  if (!iso) return undefined;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
+/** Why a draft can't be posted yet, or null if it's fine. Shown in the preview. */
+export function draftProblem(draft: Draft, now: number): string | null {
+  if (!draft.title.trim()) return "Give it a title";
+  switch (draft.kind) {
+    case "poll":
+      return uniqueLabels(draft.options, 8).length < 2 ? "A poll needs at least two options" : null;
+    case "when":
+      return uniqueLabels(draft.slots, 8).length < 2 ? "Add at least two times to choose from" : null;
+    case "wheel":
+      return draft.source === "custom" && uniqueLabels(draft.names, 12).length < 2
+        ? "A wheel needs at least two names"
+        : null;
+    case "countdown": {
+      const at = parseDate(draft.at);
+      if (at === undefined) return "Pick a date and time";
+      return at <= now ? "Pick a time in the future" : null;
+    }
+    case "note":
+      return draft.body.trim() ? null : "Write the note";
+    default:
+      return null;
+  }
+}
+
+export function materialize(plan: PlanDraft, ctx: MaterializeContext): Card[] {
+  const { group, actor, now, newId } = ctx;
+  const planName = plan.plan ? tidy(plan.plan, 40) : undefined;
+  const drafts = plan.cards.filter((d) => draftProblem(d, now) === null);
+
+  // If the plan has an event time, polls close two hours before it.
+  const eventAt = drafts
+    .map((d) => (d.kind === "countdown" ? parseDate(d.at) : undefined))
+    .find((at) => at !== undefined);
+  const defaultCloses = eventAt
+    ? Math.max(now + HOUR, eventAt - 2 * HOUR)
+    : atTime(addDays(now, 2), 20);
+  const closes = (iso: string | null) => {
+    const at = parseDate(iso);
+    return at !== undefined && at > now ? at : defaultCloses;
+  };
+
+  const cards: Card[] = [];
+  for (const draft of drafts) {
+    const base = {
+      id: newId(),
+      title: tidy(draft.title, 100),
+      plan: planName,
+      createdBy: actor,
+      createdAt: now,
+    };
+
+    switch (draft.kind) {
+      case "poll":
+        cards.push({
+          ...base,
+          kind: "poll",
+          options: uniqueLabels(draft.options, 8).map((label) => ({ id: newId(), label })),
+          votes: {},
+          closesAt: closes(draft.closesAt),
+        });
+        break;
+
+      case "when":
+        cards.push({
+          ...base,
+          kind: "when",
+          slots: uniqueLabels(draft.slots, 8).map((label) => ({ id: newId(), label })),
+          picks: {},
+          closesAt: closes(draft.closesAt),
+        });
+        break;
+
+      case "wheel": {
+        let names: string[];
+        if (draft.source === "custom") {
+          names = uniqueLabels(draft.names, 12, 24);
+        } else {
+          // Names come from the real member list, or the real Yes list.
+          const everyone = group.members.map((m) => m.short);
+          names = everyone;
+          if (draft.source === "going") {
+            const rsvp = group.cards.find(
+              (c) => c.kind === "rsvp" && (!planName || c.plan === planName),
+            );
+            if (rsvp && rsvp.kind === "rsvp") {
+              const yes = group.members.filter((m) => rsvp.responses[m.id] === "in").map((m) => m.short);
+              if (yes.length >= 2) names = yes;
+            }
+          }
+        }
+        if (names.length >= 2) cards.push({ ...base, kind: "wheel", names });
+        break;
+      }
+
+      case "rsvp":
+        cards.push({ ...base, kind: "rsvp", responses: {} });
+        break;
+
+      case "countdown":
+        cards.push({
+          ...base,
+          kind: "countdown",
+          at: parseDate(draft.at)!,
+          label: draft.label ? tidy(draft.label, 40) : undefined,
+        });
+        break;
+
+      case "bring":
+        cards.push({
+          ...base,
+          kind: "bring",
+          items: uniqueLabels(draft.items, 30).map((label) => ({ id: newId(), label })),
+        });
+        break;
+
+      case "todos":
+        cards.push({
+          ...base,
+          kind: "todos",
+          items: uniqueLabels(draft.items, 30, 80).map((label) => ({ id: newId(), label, done: false })),
+        });
+        break;
+
+      case "itinerary":
+        cards.push({
+          ...base,
+          kind: "itinerary",
+          stops: draft.stops
+            .filter((s) => s.label.trim())
+            .slice(0, 12)
+            .map((s) => ({ id: newId(), time: tidy(s.time, 20), label: tidy(s.label, 80) })),
+        });
+        break;
+
+      case "split":
+        cards.push({
+          ...base,
+          kind: "split",
+          expenses: draft.expenses
+            .filter((e) => e.label.trim() && Number.isFinite(e.amount) && e.amount > 0)
+            .slice(0, 12)
+            .map((e) => {
+              const payer = e.paidBy
+                ? group.members.find(
+                    (m) =>
+                      m.short.toLowerCase() === e.paidBy!.toLowerCase() ||
+                      m.name.toLowerCase() === e.paidBy!.toLowerCase(),
+                  )
+                : undefined;
+              return {
+                id: newId(),
+                by: payer?.id ?? actor,
+                label: tidy(e.label, 60),
+                cents: Math.round(e.amount * 100),
+              };
+            }),
+        });
+        break;
+
+      case "note":
+        cards.push({ ...base, kind: "note", body: tidy(draft.body, 400), seenBy: [actor] });
+        break;
+
+      case "question":
+        cards.push({ ...base, kind: "question", answers: {} });
+        break;
+
+      case "checkin":
+        cards.push({
+          ...base,
+          kind: "checkin",
+          startDay: dayKey(now),
+          days: Math.min(31, Math.max(2, Math.round(draft.days))),
+          checks: {},
+        });
+        break;
+
+      case "photos":
+        cards.push({
+          ...base,
+          kind: "photos",
+          prompt: draft.prompt ? tidy(draft.prompt, 80) : undefined,
+          photos: [],
+        });
+        break;
+    }
+  }
+  return cards;
+}
+
+/** A starting draft for "Make a card yourself". */
+export function blankDraft(kind: DraftKind, now: number): Draft {
+  switch (kind) {
+    case "poll":
+      return { kind, title: "", options: ["", ""], closesAt: null };
+    case "when":
+      return { kind, title: "", slots: ["", ""], closesAt: null };
+    case "wheel":
+      return { kind, title: "", source: "members", names: [] };
+    case "rsvp":
+      return { kind, title: "" };
+    case "countdown":
+      return { kind, title: "", at: new Date(atTime(addDays(now, 7), 19)).toISOString(), label: null };
+    case "bring":
+      return { kind, title: "What are we bringing?", items: [""] };
+    case "todos":
+      return { kind, title: "", items: [""] };
+    case "itinerary":
+      return { kind, title: "", stops: [{ time: "", label: "" }] };
+    case "split":
+      return { kind, title: "", expenses: [] };
+    case "note":
+      return { kind, title: "", body: "" };
+    case "question":
+      return { kind, title: "" };
+    case "checkin":
+      return { kind, title: "", days: 7 };
+    case "photos":
+      return { kind, title: "", prompt: null };
+  }
+}

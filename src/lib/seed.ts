@@ -1,0 +1,219 @@
+import { upcomingWeekends } from "./planner/dates";
+import { addDays, atTime, dayKey, DAY, HOUR, nextWeekday } from "./time";
+import type { Group, Member } from "./types";
+
+export const DEMO_MEMBERS: Member[] = [
+  { id: "you", name: "You", short: "You", color: "#4a3728" },
+  { id: "sam", name: "Sam Rivera", short: "Sam", color: "#b8234f" },
+  { id: "priya", name: "Priya Shah", short: "Priya", color: "#1e7b74" },
+  { id: "jordan", name: "Jordan Lee", short: "Jordan", color: "#2b4bee" },
+  { id: "mei", name: "Mei Chen", short: "Mei", color: "#1d6a80" },
+  { id: "leo", name: "Leo Park", short: "Leo", color: "#c98a12" },
+];
+
+/**
+ * The demo group: one of every kind of card, with dates placed around "now"
+ * so the board always looks current.
+ */
+export function demoGroup(now: number): Group {
+  const saturday = nextWeekday(now, 6, 2);
+  const dinnerAt = atTime(saturday, 19);
+  const weekends = upcomingWeekends(now, 3);
+  const today = atTime(now, 0);
+  const day = (offset: number) => dayKey(addDays(today, offset));
+
+  return {
+    id: "demo",
+    name: "Friday Dinner Crew",
+    emoji: "🍜",
+    demo: true,
+    youId: "you",
+    members: DEMO_MEMBERS,
+    cards: [
+      {
+        id: "c-note",
+        kind: "note",
+        title: "Cabin rules",
+        plan: "Lake trip",
+        createdBy: "priya",
+        createdAt: now - 2 * DAY,
+        pinned: true,
+        body: "Quiet hours after 11pm. Bring a sleeping bag, the cabin only has 4 beds.",
+        seenBy: ["sam", "priya"],
+      },
+      {
+        id: "c-checkin",
+        kind: "checkin",
+        title: "7-day push-up challenge",
+        createdBy: "sam",
+        createdAt: now - 3 * DAY,
+        startDay: day(-3),
+        days: 7,
+        checks: {
+          sam: [day(-3), day(-2), day(-1), day(0)],
+          priya: [day(-3), day(-2), day(0)],
+          leo: [day(-3), day(-1)],
+        },
+      },
+      {
+        id: "c-question",
+        kind: "question",
+        title: "Best thing you ate this month?",
+        createdBy: "mei",
+        createdAt: now - 20 * HOUR,
+        answers: {
+          leo: "The birria tacos at the Sunday market",
+          mei: "My grandma's dumplings, no contest",
+        },
+      },
+      {
+        id: "c-when",
+        kind: "when",
+        title: "Which weekend works for the lake?",
+        plan: "Lake trip",
+        createdBy: "priya",
+        createdAt: now - 2 * DAY,
+        closesAt: atTime(addDays(now, 2), 20),
+        slots: weekends.map((label, i) => ({ id: `w${i + 1}`, label })),
+        picks: { sam: ["w1", "w2"], priya: ["w2"], jordan: ["w2", "w3"] },
+      },
+      {
+        id: "c-todos",
+        kind: "todos",
+        title: "Before we go",
+        plan: "Lake trip",
+        createdBy: "priya",
+        createdAt: now - 2 * DAY,
+        items: [
+          { id: "t1", label: "Book the cabin", by: "priya", done: true },
+          { id: "t2", label: "Rent two kayaks", by: "sam", done: false },
+          { id: "t3", label: "Make a playlist", done: false },
+          { id: "t4", label: "Buy firewood", done: false },
+        ],
+      },
+      {
+        id: "c-wheel",
+        kind: "wheel",
+        title: "Who's driving to the lake?",
+        plan: "Lake trip",
+        createdBy: "jordan",
+        createdAt: now - DAY,
+        names: ["Sam", "Priya", "Jordan", "Mei", "Leo"],
+      },
+      {
+        id: "c-poll",
+        kind: "poll",
+        title: "Where should we eat?",
+        plan: "Saturday dinner",
+        createdBy: "sam",
+        createdAt: now - DAY,
+        closesAt: dinnerAt - 2 * HOUR,
+        options: [
+          { id: "o1", label: "Thai Basil" },
+          { id: "o2", label: "Tony's Pizza" },
+          { id: "o3", label: "Sushi Ko" },
+        ],
+        votes: { jordan: "o1", priya: "o1", sam: "o2" },
+      },
+      {
+        id: "c-rsvp",
+        kind: "rsvp",
+        title: "Who's in for Saturday dinner?",
+        plan: "Saturday dinner",
+        createdBy: "sam",
+        createdAt: now - DAY,
+        responses: { mei: "in", jordan: "in", priya: "in", sam: "in", leo: "maybe" },
+      },
+      {
+        id: "c-bring",
+        kind: "bring",
+        title: "What are we bringing?",
+        plan: "Saturday dinner",
+        createdBy: "sam",
+        createdAt: now - DAY,
+        items: [
+          { id: "b1", label: "Drinks" },
+          { id: "b2", label: "Dessert", by: "priya" },
+          { id: "b3", label: "Plates and cups" },
+          { id: "b4", label: "Speaker", by: "jordan" },
+        ],
+      },
+      {
+        id: "c-photos",
+        kind: "photos",
+        title: "Photos from last summer",
+        createdBy: "mei",
+        createdAt: now - 4 * DAY,
+        prompt: "Dump your camera roll here.",
+        photos: [
+          { id: "p1", src: "/demo/kayaks.svg", caption: "Kayak crew", by: "sam" },
+          { id: "p2", src: "/demo/campfire.svg", caption: "Best s'mores ever", by: "priya" },
+          { id: "p3", src: "/demo/dinner.svg", caption: "Thai night, round two", by: "jordan" },
+          { id: "p4", src: "/demo/dock.svg", caption: "Last light at the dock", by: "mei" },
+        ],
+      },
+      {
+        id: "c-itinerary",
+        kind: "itinerary",
+        title: "Saturday at the lake",
+        plan: "Lake trip",
+        createdBy: "priya",
+        createdAt: now - 2 * DAY,
+        stops: [
+          { id: "s1", time: "8:00 AM", label: "Leave from Priya's" },
+          { id: "s2", time: "10:30 AM", label: "Kayaks on the water" },
+          { id: "s3", time: "1:00 PM", label: "Lunch at the dock" },
+          { id: "s4", time: "7:00 PM", label: "Campfire and s'mores" },
+        ],
+      },
+      {
+        id: "c-split",
+        kind: "split",
+        title: "Lake trip costs",
+        plan: "Lake trip",
+        createdBy: "priya",
+        createdAt: now - 2 * DAY,
+        expenses: [
+          { id: "e1", by: "sam", label: "kayak rental", cents: 9000 },
+          { id: "e2", by: "priya", label: "the cabin", cents: 24000 },
+        ],
+      },
+      {
+        id: "c-countdown",
+        kind: "countdown",
+        title: "Saturday dinner",
+        plan: "Saturday dinner",
+        createdBy: "sam",
+        createdAt: now - DAY,
+        at: dinnerAt,
+        label: "Admit everyone",
+      },
+      {
+        id: "c-movie",
+        kind: "poll",
+        title: "Movie night pick?",
+        createdBy: "sam",
+        createdAt: now - 5 * DAY,
+        closesAt: now - 2 * DAY,
+        closedAt: now - 2 * DAY,
+        winnerId: "m1",
+        options: [
+          { id: "m1", label: "Knives Out" },
+          { id: "m2", label: "Dune" },
+          { id: "m3", label: "Past Lives" },
+        ],
+        votes: { leo: "m1", mei: "m1", priya: "m1", sam: "m2" },
+      },
+    ],
+    log: [
+      {
+        id: "l-movie",
+        at: now - 2 * DAY,
+        kind: "result",
+        emails: 5,
+        cardId: "c-movie",
+        text: 'Knives Out wins, 3 to 1 on "Movie night pick?"',
+      },
+    ],
+  };
+}
