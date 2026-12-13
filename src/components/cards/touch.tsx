@@ -1,12 +1,14 @@
 "use client";
 
 import { Camera, Check, Eye, Flame, Lock } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Avatar, AvatarStack } from "@/components/ui/Avatar";
+import { PHOTOS_PER_ACTION } from "@/lib/live/wire";
 import { checkinCount, checkinDays, checkinLeader, memberById } from "@/lib/selectors";
 import { newId, useGroup } from "@/lib/store";
 import { dayKey } from "@/lib/time";
 import type { CheckinCard, NoteCard, PhotosCard, QuestionCard } from "@/lib/types";
+import { Lightbox } from "./Lightbox";
 
 export function NoteBody({ card }: { card: NoteCard }) {
   const { group, me, dispatch } = useGroup();
@@ -190,6 +192,8 @@ export function PhotosBody({ card }: { card: PhotosCard }) {
   const { dispatch, toast, group } = useGroup();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<number | null>(null);
+  const closeViewer = useCallback(() => setViewing(null), []);
   const people = new Set(card.photos.map((p) => p.by)).size;
 
   const onFiles = async (files: FileList | null) => {
@@ -201,7 +205,10 @@ export function PhotosBody({ card }: { card: PhotosCard }) {
         .slice(0, 6);
       const photos = [];
       for (const file of picked) photos.push({ id: newId(), src: await shrink(file) });
-      if (photos.length) dispatch({ type: "photos.add", cardId: card.id, photos });
+      // A few at a time, so no single message to a shared group gets too big.
+      for (let i = 0; i < photos.length; i += PHOTOS_PER_ACTION) {
+        dispatch({ type: "photos.add", cardId: card.id, photos: photos.slice(i, i + PHOTOS_PER_ACTION) });
+      }
     } catch {
       toast("That photo couldn't be read. Try a JPG or PNG.");
     } finally {
@@ -218,7 +225,7 @@ export function PhotosBody({ card }: { card: PhotosCard }) {
           {card.photos.map((photo, i) => (
             <figure
               key={photo.id}
-              className="border-[1.5px] border-ink bg-white p-1 shadow-hard-sm"
+              className="relative border-[1.5px] border-ink bg-white p-1 shadow-hard-sm"
               style={{ transform: `rotate(${TILTS[i % TILTS.length]})` }}
               title={memberById(group.members, photo.by)?.name}
             >
@@ -227,6 +234,13 @@ export function PhotosBody({ card }: { card: PhotosCard }) {
               <figcaption className="truncate px-0.5 pt-0.5 font-display text-[10px] italic leading-4">
                 {photo.caption ?? " "}
               </figcaption>
+              {/* The whole print is the button, laid over it so the photo keeps its own size. */}
+              <button
+                type="button"
+                className="absolute inset-0 cursor-zoom-in"
+                aria-label={`Open ${photo.caption ? `"${photo.caption}"` : `photo ${i + 1}`} full screen`}
+                onClick={() => setViewing(i)}
+              />
             </figure>
           ))}
         </div>
@@ -250,6 +264,13 @@ export function PhotosBody({ card }: { card: PhotosCard }) {
           onChange={(e) => void onFiles(e.target.files)}
         />
       </footer>
+      {viewing !== null && card.photos.length > 0 && (
+        <Lightbox
+          photos={card.photos.map((p) => ({ id: p.id, src: p.src, caption: p.caption, by: memberById(group.members, p.by)?.name }))}
+          start={viewing}
+          onClose={closeViewer}
+        />
+      )}
     </>
   );
 }

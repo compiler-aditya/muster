@@ -2,6 +2,7 @@ import { dayKey, fromDayKey, addDays, HOUR } from "./time";
 import type {
   Card,
   CheckinCard,
+  ChipinCard,
   Member,
   MemberId,
   PollCard,
@@ -58,9 +59,22 @@ export function isDone(card: Card, now: number): boolean {
       return card.items.length > 0 && card.items.every((i) => i.done);
     case "countdown":
       return now > card.at + 6 * HOUR;
+    case "chipin":
+      return card.goalCents > 0 && chipinTotal(card) >= card.goalCents;
     default:
       return false;
   }
+}
+
+export function chipinTotal(card: ChipinCard): number {
+  return Object.values(card.pledges).reduce((sum, cents) => sum + cents, 0);
+}
+
+/** A decided card is a record of what happened, so its wording is locked. */
+export function canEdit(card: Card): boolean {
+  if (card.kind === "poll" || card.kind === "when") return !isClosed(card);
+  if (card.kind === "wheel") return card.result === undefined;
+  return true;
 }
 
 export function checkinDays(card: CheckinCard): string[] {
@@ -88,6 +102,8 @@ export function needsYou(card: Card, me: MemberId, now: number): boolean {
       return card.items.some((i) => !i.done && !i.by);
     case "bring":
       return card.items.some((i) => !i.by);
+    case "chipin":
+      return card.pledges[me] === undefined;
     default:
       return false;
   }

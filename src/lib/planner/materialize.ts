@@ -37,6 +37,21 @@ function parseDate(iso: string | null | undefined): number | undefined {
   return Number.isFinite(ms) ? ms : undefined;
 }
 
+/** A web address people can open, or null. Adds https:// when it was left off. */
+export function cleanUrl(raw: string): string | null {
+  const text = raw.trim();
+  if (!text || /\s/.test(text)) return null;
+  const withScheme = /^https?:\/\//i.test(text) ? text : `https://${text}`;
+  try {
+    const url = new URL(withScheme);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (!url.hostname.includes(".")) return null;
+    return url.toString().slice(0, 500);
+  } catch {
+    return null;
+  }
+}
+
 /** Why a draft can't be posted yet, or null if it's fine. Shown in the preview. */
 export function draftProblem(draft: Draft, now: number): string | null {
   if (!draft.title.trim()) return "Give it a title";
@@ -56,6 +71,12 @@ export function draftProblem(draft: Draft, now: number): string | null {
     }
     case "note":
       return draft.body.trim() ? null : "Write the note";
+    case "place":
+      return draft.address.trim() ? null : "Add the place or address";
+    case "link":
+      return cleanUrl(draft.url) ? null : "Add a web address, like example.com";
+    case "chipin":
+      return Number.isFinite(draft.goal) && draft.goal > 0 ? null : "Set how much to collect";
     default:
       return null;
   }
@@ -222,6 +243,37 @@ export function materialize(plan: PlanDraft, ctx: MaterializeContext): Card[] {
           photos: [],
         });
         break;
+
+      case "place":
+        cards.push({
+          ...base,
+          kind: "place",
+          address: tidy(draft.address, 160),
+          note: draft.note ? tidy(draft.note, 200) || undefined : undefined,
+        });
+        break;
+
+      case "link":
+        cards.push({
+          ...base,
+          kind: "link",
+          url: cleanUrl(draft.url)!,
+          note: draft.note ? tidy(draft.note, 200) || undefined : undefined,
+        });
+        break;
+
+      case "rides":
+        cards.push({ ...base, kind: "rides", rides: [] });
+        break;
+
+      case "chipin":
+        cards.push({
+          ...base,
+          kind: "chipin",
+          goalCents: Math.min(100_000_00, Math.round(draft.goal * 100)),
+          pledges: {},
+        });
+        break;
     }
   }
   return cards;
@@ -256,5 +308,13 @@ export function blankDraft(kind: DraftKind, now: number): Draft {
       return { kind, title: "", days: 7 };
     case "photos":
       return { kind, title: "", prompt: null };
+    case "place":
+      return { kind, title: "", address: "", note: null };
+    case "link":
+      return { kind, title: "", url: "", note: null };
+    case "rides":
+      return { kind, title: "" };
+    case "chipin":
+      return { kind, title: "", goal: 50 };
   }
 }

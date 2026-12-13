@@ -43,3 +43,8 @@ next-env.d.ts
 
 # local tooling
 .claude
+
+# cloudflare (the sync service in worker/)
+.wrangler
+.dev.vars
+worker/worker-configuration.d.ts

@@ -4,16 +4,20 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "worker": "mkdir -p out && WRANGLER_SEND_METRICS=false wrangler dev --config worker/wrangler.jsonc --port 8787",
+    "worker:types": "WRANGLER_SEND_METRICS=false wrangler types --config worker/wrangler.jsonc worker/worker-configuration.d.ts",
     "build": "next build",
-    "start": "next start",
+    "preview": "next build && npm run worker",
+    "deploy": "next build && wrangler deploy --config worker/wrangler.jsonc",
     "lint": "eslint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p worker/tsconfig.json"
   },
   "dependencies": {
-    "ai": "^7.1.5",
+    "@anthropic-ai/sdk": "^1.20.0",
     "lucide-react": "^1.91.0",
     "next": "16.5.1",
+    "qrcode-generator": "^2.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "^4.6.7"
@@ -27,6 +31,7 @@
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
   }
 }

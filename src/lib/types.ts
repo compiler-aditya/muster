@@ -5,6 +5,8 @@
  * later.
  */
 
+import type { BoardLook } from "./look";
+
 export type MemberId = string;
 
 export interface Member {
@@ -14,6 +16,8 @@ export interface Member {
   short: string;
   /** Avatar colour. */
   color: string;
+  /** Their UPI ID, if they added one so the group can pay them. Everyone in the group sees it. */
+  upi?: string;
 }
 
 export type CardKind =
@@ -29,7 +33,11 @@ export type CardKind =
   | "note"
   | "question"
   | "checkin"
-  | "photos";
+  | "photos"
+  | "place"
+  | "link"
+  | "rides"
+  | "chipin";
 
 interface CardBase {
   id: string;
@@ -39,6 +47,10 @@ interface CardBase {
   createdBy: MemberId;
   createdAt: number;
   pinned?: boolean;
+  /** A paper colour someone chose for this card (see look.ts). Unset means the board's default. */
+  color?: string;
+  /** Up to three stickers stuck on the card. */
+  stickers?: string[];
   /** When answers stop being accepted (polls, when-works). */
   closesAt?: number;
   closedAt?: number;
@@ -167,6 +179,44 @@ export interface PhotosCard extends CardBase {
   photos: Photo[];
 }
 
+/** Where something is happening. Opens in a maps app. */
+export interface PlaceCard extends CardBase {
+  kind: "place";
+  address: string;
+  note?: string;
+}
+
+/** A link everyone needs: a booking, a playlist, a document. */
+export interface LinkCard extends CardBase {
+  kind: "link";
+  url: string;
+  note?: string;
+}
+
+export interface Ride {
+  id: string;
+  driver: MemberId;
+  /** Seats the driver has for other people. */
+  seats: number;
+  /** Where the driver is leaving from. */
+  from?: string;
+  riders: MemberId[];
+}
+
+/** Who is driving, and who is riding with them. */
+export interface RidesCard extends CardBase {
+  kind: "rides";
+  rides: Ride[];
+}
+
+/** Collect money toward a goal. Each person says how much they are putting in. */
+export interface ChipinCard extends CardBase {
+  kind: "chipin";
+  goalCents: number;
+  /** member -> cents */
+  pledges: Record<MemberId, number>;
+}
+
 export type Card =
   | PollCard
   | WhenCard
@@ -180,7 +230,11 @@ export type Card =
   | NoteCard
   | QuestionCard
   | CheckinCard
-  | PhotosCard;
+  | PhotosCard
+  | PlaceCard
+  | LinkCard
+  | RidesCard
+  | ChipinCard;
 
 export type LogKind = "nudge" | "result" | "reminder" | "recap";
 
@@ -203,8 +257,12 @@ export interface Group {
   members: Member[];
   /** Which member is the person using this browser. */
   youId: MemberId;
-  /** Display order. New cards go first. */
+  /** Display order, shared by the group. New cards go first, and anyone can rearrange them. */
   cards: Card[];
   log: LogEntry[];
+  /** The currency for every amount on the board, e.g. "INR". US dollars when unset. */
+  currency?: string;
+  /** The board's background and how cards are coloured. Shared by the group. */
+  look?: BoardLook;
   demo?: boolean;
 }

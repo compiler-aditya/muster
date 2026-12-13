@@ -1,0 +1,30 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // The whole app: the web pages as static files, plus the API behind them.
+  "name": "muster",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // The AI SDK needs a few Node.js built-ins.
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "assets": {
+    // The web app's build (`next build` writes it to out/).
+    "directory": "../out",
+    "not_found_handling": "404-page",
+    // Everything else is a static file, served without running the Worker.
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "GROUP_ROOM", "class_name": "GroupRoom" }]
+  },
+  "exports": {
+    "GroupRoom": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "ratelimits": [
+    // Per address, per minute, per Cloudflare location (approximate).
+    { "name": "CREATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "PLAN_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } }
+  ]
+  // ALLOWED_ORIGINS is for local development only (see .dev.vars.example).
+  // The deployed app serves its own pages, which are always allowed.
+}

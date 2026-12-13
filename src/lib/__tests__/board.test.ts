@@ -64,8 +64,16 @@ describe("selectors", () => {
     const s = sections(g.cards, "you", now);
     expect(s.pinned.map((c) => c.id)).toEqual(["c-note"]);
     expect(s.done.map((c) => c.id)).toEqual(["c-movie"]);
-    expect(s.board.map((c) => c.id)).toEqual(["c-photos", "c-itinerary", "c-split", "c-countdown"]);
-    expect(s.needsYou).toHaveLength(8);
+    expect(s.board.map((c) => c.id)).toEqual([
+      "c-photos",
+      "c-itinerary",
+      "c-split",
+      "c-countdown",
+      "c-rides",
+      "c-place",
+      "c-link",
+    ]);
+    expect(s.needsYou).toHaveLength(9);
   });
 
   it("settles a split with the fewest obvious payments", () => {

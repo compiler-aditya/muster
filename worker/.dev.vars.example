@@ -1,0 +1,12 @@
+# Local settings for the Worker. Copy to worker/.dev.vars.
+
+# In development the pages run on port 3000 and the Worker on 8787, so the
+# pages' address has to be allowed. b.localhost is a second address with its
+# own storage, for trying the app as a second person.
+ALLOWED_ORIGINS="http://localhost:3000,http://b.localhost:3000"
+
+# Optional: a Claude API key lets Claude read what people type and say.
+# Without it the built-in rules planner does the job. In production set it
+# with: npx wrangler secret put ANTHROPIC_API_KEY --config worker/wrangler.jsonc
+# ANTHROPIC_API_KEY=""
+# PLANNER_MODEL="claude-haiku-5-5"

@@ -64,6 +64,20 @@ export const draftSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("question"), title }),
   z.object({ kind: z.literal("checkin"), title, days: z.number().int().min(2).max(31) }),
   z.object({ kind: z.literal("photos"), title, prompt: z.string().max(80).nullable() }),
+  z.object({
+    kind: z.literal("place"),
+    title,
+    address: z.string().max(160).describe("The place name or street address, exactly as the user said it"),
+    note: z.string().max(200).nullable(),
+  }),
+  z.object({
+    kind: z.literal("link"),
+    title,
+    url: z.string().max(500).describe("The web address the user gave. Never invent one."),
+    note: z.string().max(200).nullable(),
+  }),
+  z.object({ kind: z.literal("rides"), title }),
+  z.object({ kind: z.literal("chipin"), title, goal: z.number().describe("Amount to collect, in dollars") }),
 ]);
 
 export const planSchema = z.object({
@@ -79,6 +93,45 @@ export type Draft = z.infer<typeof draftSchema>;
 export type DraftKind = Draft["kind"];
 export type PlanDraft = z.infer<typeof planSchema>;
 
+/**
+ * Something the speaker wants to do on a card that already exists: "I'm in",
+ * "vote tacos", "I'll bring drinks". The ids come from the board the browser
+ * sent, and the browser checks every one again before acting on it.
+ */
+export const answerSchema = z.discriminatedUnion("do", [
+  z.object({ do: z.literal("vote"), cardId: z.string(), optionId: z.string() }),
+  z.object({ do: z.literal("rsvp"), cardId: z.string(), value: z.enum(["in", "maybe", "out"]) }),
+  z.object({ do: z.literal("claim"), cardId: z.string(), itemId: z.string() }),
+  z.object({
+    do: z.literal("add_item"),
+    cardId: z.string(),
+    label: z.string().describe("A new thing for a bring list or to-do list"),
+    claim: z.boolean().describe("True when the speaker is taking it on themselves"),
+  }),
+  z.object({ do: z.literal("answer"), cardId: z.string(), text: z.string() }),
+  z.object({ do: z.literal("ack"), cardId: z.string() }),
+  z.object({ do: z.literal("pledge"), cardId: z.string(), amount: z.number().describe("Dollars") }),
+]);
+
+export type Answer = z.infer<typeof answerSchema>;
+
+/** What the model returns: new cards, answers on existing cards, or both. */
+export const assistSchema = z.object({
+  plan: z.string().nullable().describe("Short name shared by new cards for the same event. Null for a single card or none."),
+  cards: z.array(draftSchema).describe("New cards to make. Empty when the speaker is only answering existing cards."),
+  answers: z.array(answerSchema).describe("Things to do on existing cards. Empty when the speaker wants new cards."),
+});
+
+/** One open card, as told to the model: just enough to match what was said to it. */
+export const boardCardSchema = z.object({
+  id: z.string().max(40),
+  kind: z.string().max(20),
+  title: z.string().max(140),
+  options: z.array(z.object({ id: z.string().max(40), label: z.string().max(80), taken: z.boolean().optional() })).max(30).optional(),
+});
+
+export type BoardCard = z.infer<typeof boardCardSchema>;
+
 export const planRequestSchema = z.object({
   text: z.string().min(1).max(400),
   /** The user's local date and time in words, e.g. "Sunday, December 13, 2026, 4:45 PM". */
@@ -87,6 +140,10 @@ export const planRequestSchema = z.object({
   utcOffset: z.string().regex(/^[+-]\d{2}:\d{2}$/),
   /** First names only. */
   members: z.array(z.string().max(40)).max(50),
+  /** The group's currency code, so the model reads "500" the way the group means it. */
+  currency: z.string().max(3).optional(),
+  /** The open cards the speaker could be answering. Left out when there are none. */
+  board: z.array(boardCardSchema).max(24).optional(),
 });
 
 export type PlanRequest = z.infer<typeof planRequestSchema>;
@@ -94,6 +151,8 @@ export type PlanRequest = z.infer<typeof planRequestSchema>;
 export interface PlanResponse {
   /** Null means "no AI here, use the rules planner in the browser". */
   plan: PlanDraft | null;
+  /** Things to do on existing cards. */
+  answers?: Answer[];
   /** Which planner wrote the draft. */
   source: "ai" | "rules";
 }
