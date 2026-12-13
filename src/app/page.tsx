@@ -307,7 +307,10 @@ export default function Home() {
           </div>
           <div
             className="no-scrollbar mt-3 flex snap-x snap-mandatory items-start gap-4 overflow-x-auto pb-6 pt-3"
-            style={{ paddingInline: "max(1rem, calc((100vw - 72rem) / 2 + 1.5rem))" }}
+            style={{
+              paddingInline: "max(1rem, calc((100vw - 72rem) / 2 + 1.5rem))",
+              scrollPaddingInline: "max(1rem, calc((100vw - 72rem) / 2 + 1.5rem))",
+            }}
           >
             {SHOWCASE.map((id, i) => (
               <div
